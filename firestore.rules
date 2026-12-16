@@ -1,0 +1,40 @@
+rules_version = '2';
+// Regole del database di Lingua (progetto Firebase lingua-dcb86).
+// Si incollano in Firebase > Firestore Database > Regole.
+// fam/{codice}: una famiglia; m/{uid} i dispositivi collegati, d/ i progressi, w/ le frasi del ripasso.
+// Solo un dispositivo collegato (che conosce il codice) legge e scrive i dati della sua famiglia.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signed() { return request.auth != null; }
+    function famExists(f) { return exists(/databases/$(database)/documents/fam/$(f)); }
+    function member(f) { return signed() && exists(/databases/$(database)/documents/fam/$(f)/m/$(request.auth.uid)); }
+    function okDoc() {
+      return request.resource.data.keys().hasOnly(['j', 'at'])
+        && request.resource.data.j is string
+        && request.resource.data.j.size() < 300000;
+    }
+    match /fam/{f} {
+      allow create: if signed() && f.size() == 8
+        && request.resource.data.keys().hasOnly(['by', 'at'])
+        && request.resource.data.by == request.auth.uid;
+      allow get: if member(f);
+      allow list, update, delete: if false;
+      match /m/{uid} {
+        allow create, update: if signed() && request.auth.uid == uid && famExists(f)
+          && request.resource.data.keys().hasOnly(['at', 'name']);
+        allow read: if member(f);
+        allow delete: if signed() && request.auth.uid == uid;
+      }
+      match /d/{id} {
+        allow read: if member(f);
+        allow create, update: if member(f) && okDoc();
+        allow delete: if member(f);
+      }
+      match /w/{id} {
+        allow read: if member(f);
+        allow create, update: if member(f) && okDoc();
+        allow delete: if member(f);
+      }
+    }
+  }
+}

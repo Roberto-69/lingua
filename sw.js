@@ -1,4 +1,4 @@
-const CACHE="lingua-d9de55f1a9";
+const CACHE="lingua-7748d9ff4f";
 const FILES=["./","index.html","manifest.webmanifest","img/lexi.webp","img/nova.webp","img/miko.webp","img/zippy.webp","img/orion.webp","img/icon-192.png","img/icon-512.png","img/icon-maskable.png","img/icon-180.png"];
 self.addEventListener("install",e=>{e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES)).then(()=>self.skipWaiting()))});
 self.addEventListener("activate",e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==CACHE).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});

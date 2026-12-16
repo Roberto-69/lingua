@@ -449,6 +449,7 @@ details summary::-webkit-details-marker{display:none}
 .fblock .sub{font-weight:600;font-size:14px;margin:0}
 
 [hidden]{display:none!important}
+.famc{background:var(--card);border-radius:20px;padding:16px;border:2px solid var(--line);display:grid;gap:10px;margin:14px 0;max-width:560px}.famcode{font:800 clamp(30px,9vw,42px)/1 var(--hf);letter-spacing:.12em;text-align:center;padding:14px;border-radius:14px;border:3px dashed var(--line);user-select:all}
 @media(max-width:430px){.brand b{display:none}.hud{gap:5px}.pill{padding:0 9px;white-space:nowrap;font-size:14px}.stat1{font-size:15px;padding:0 2px}.stat1 svg{width:20px;height:20px}}
 /* aiuti per la lettura */
 :root.easy body,:root.easy button,:root.easy input{font-family:"Atkinson Hyperlegible",Verdana,sans-serif}
@@ -558,6 +559,10 @@ details summary::-webkit-details-marker{display:none}
   <div class="row"><button class="btn" id="pfSave">Salva</button><button type="button" class="btn alt" data-go="today">Annulla</button><button type="button" class="btn alt" id="pfDel">Elimina questa persona</button></div>
   <p id="pfAsk" hidden>Eliminare <b id="pfAskN"></b>? Si perdono le sue frasi e i suoi progressi. <button type="button" class="btn alt sm" id="pfYes">Sì, elimina</button> <button type="button" class="btn alt sm" id="pfNo">No</button></p>
  </form>
+</section>
+
+<section id="fam" hidden>
+ <div id="famOut"></div>
 </section>
 </main>
 
@@ -816,7 +821,7 @@ const GEM='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 3h11l4.5 6.
 const MEDAL='<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M12 3.5l2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4-3.9-3.8 5.4-.8z" fill="currentColor"/></svg>';
 /* personaggi: Lexi la volpe, Nova il camaleonte, Miko il gufo, Zippy il colibrì, Orion il robot */
 const CH={lexi:["Lexi","#f26a1b","Lezioni"],nova:["Nova","#2ea84a","Pronuncia"],miko:["Miko","#8b4fd8","Grammatica"],zippy:["Zippy","#e8930c","Ripasso e prove"],orion:["Orion","#139fb5","Conversazione"]};
-const TABCH={today:"lexi",lesson:"lexi",prof:"lexi",review:"zippy",quiz:"zippy",gram:"miko",report:"miko",speak:"nova",talk:"orion"};
+const TABCH={today:"lexi",lesson:"lexi",prof:"lexi",fam:"lexi",review:"zippy",quiz:"zippy",gram:"miko",report:"miko",speak:"nova",talk:"orion"};
 const LINES={
   lexi:["Una lezione al giorno e le parole restano!","Andiamo a caccia di parole nuove?","Ogni tappa del sentiero è un tesoro.","Poco ogni giorno batte tanto una volta sola."],
   nova:["Ascolta bene, poi ripeti con calma.","Parla piano e chiaro: ti capisco meglio.","La voce si allena come un muscolo!","Cambio colore quando pronunci bene!"],
@@ -1088,11 +1093,11 @@ async function fetchDoc(d){
     if(s.exists){d.data=Object.assign(DEF[d.kind](),JSON.parse(JSON.stringify(s.data())));lsSet("lingua-doc-"+d.id,d.data);d.ok=true}
     else if(s.metadata&&s.metadata.fromCache){if(++d.tries<4)setTimeout(()=>fetchDoc(d),4000)}
     else{d.ok=true;if(hasContent(d))save(d)}
-  }catch(e){}
+  }catch(e){if(pcol&&pcol.fb&&++d.tries<8)setTimeout(()=>fetchDoc(d),6000)}
   refresh();
 }
 function save(d){
-  lsSet("lingua-doc-"+d.id,d.data);
+  lsSet("lingua-doc-"+d.id,d.data);d.at=Date.now();
   if(!pcol||!d.ok)return;
   clearTimeout(d.t);
   d.t=setTimeout(()=>{const snap=JSON.parse(JSON.stringify(d.data));d.chain=(d.chain||Promise.resolve()).then(()=>pcol.doc(d.id).set(snap)).catch(()=>note("Non sono riuscito a salvare i progressi online: per ora restano su questo dispositivo."))},600);
@@ -1177,7 +1182,7 @@ function dueItems(){
   const out=[];while(a.length||b.length){if(a.length)out.push(a.shift());if(a.length)out.push(a.shift());if(b.length)out.push(b.shift())}
   return out;
 }
-const saveLocalWords=()=>{if(!col)lsSet("lingua-words",words)};
+const saveLocalWords=()=>{if(!col||col.fb)lsSet("lingua-words",words)};
 async function addWord(d,due){
   if(mine().some(w=>norm(w.t)===norm(d.t)))return;
   const id=newId("w"),w={t:String(d.t),p:String(d.p||""),it:String(d.it||""),lang:st.lang,code:st.code,who:st.who,at:Date.now(),box:0,due:due||today(),reps:0,lapses:0};
@@ -1242,7 +1247,7 @@ function micLive(){
 
 /* ---------- testata ---------- */
 const langLabel=()=>st.art+st.lang;
-const TABSEL={gram:"lesson",report:"quiz",prof:"today"};
+const TABSEL={gram:"lesson",report:"quiz",prof:"today",fam:"today"};
 function renderTop(){
   $("#brand").innerHTML=av("lexi","happy",40)+"<b>Lingua</b>";
   const sk=streak(),xp=S().days[today()]||0;
@@ -1252,7 +1257,7 @@ function renderTop(){
   $("#whoBtn").innerHTML=`${ic("user")}${esc(me().name||"Io")}`;
   $("#langs").innerHTML=LANGS.map(([c,n,nat])=>`<button type="button" data-c="${c}" aria-pressed="${c?(c===st.code&&n===st.lang):(!LANGS.some(l=>l[0]&&l[1]===st.lang))}">${c?flag(c):""}${esc(cap(c||LANGS.some(l=>l[0]&&l[1]===st.lang)?n:st.lang))}${nat?`<small>${esc(nat)}</small>`:""}</button>`).join("");
   $("#levels").innerHTML=LEVELS.map(([c,n])=>`<button type="button" data-l="${c}" aria-pressed="${c===lv()}">${c}<small>${n}</small></button>`).join("");
-  $("#who").innerHTML=LD().data.list.map(l=>`<button type="button" data-who="${esc(l.id)}" aria-pressed="${l.id===st.who}">${esc(l.name||"Io")}${l.age?`<small>${esc(l.age)} anni</small>`:""}</button>`).join("")+`<button type="button" data-who="+">+ Persona</button><button type="button" data-who="set">Ritmo, aiuti e profilo</button><button type="button" data-who="rep">Resoconti</button>`;
+  $("#who").innerHTML=LD().data.list.map(l=>`<button type="button" data-who="${esc(l.id)}" aria-pressed="${l.id===st.who}">${esc(l.name||"Io")}${l.age?`<small>${esc(l.age)} anni</small>`:""}</button>`).join("")+`<button type="button" data-who="+">+ Persona</button><button type="button" data-who="set">Ritmo, aiuti e profilo</button><button type="button" data-who="rep">Resoconti</button>${SITE?`<button type="button" data-who="fam">Famiglia${fam?" ✓":""}</button>`:""}`;
   const T=[["today","Oggi"],["review","Ripasso"],["lesson","Lezione"],["speak","Pronuncia"],["talk",noAI()?"Dialoghi":"Conversa"],["quiz","Prove"]],n=dueItems().length,sel=TABSEL[tab]||tab;
   $("#tabs").innerHTML=T.map(([k,l])=>`<button type="button" role="tab" data-t="${k}" aria-selected="${sel===k}">${ic(k==="quiz"?"trophy":k)}${l}${k==="review"?`<span class="n"${n?"":" hidden"}>${n}</span>`:""}</button>`).join("");
 }
@@ -1277,6 +1282,7 @@ $("#who").addEventListener("click",e=>{
   if(v==="+"){editing="new";showTab("prof")}
   else if(v==="set"){editing=st.who;showTab("prof")}
   else if(v==="rep"){repWho=st.who;repLang=st.lang;showTab("report")}
+  else if(v==="fam"){famAsk=false;showTab("fam")}
   else if(v!==st.who){st.who=v;switchLang({code:st.code,lang:st.lang,art:st.art});showTab("today")}
 });
 function switchLang(L){
@@ -1308,6 +1314,7 @@ function showTab(t,keepIt){
   if(t==="lesson"&&!curLesson&&day().lesson)curLesson={r:day().lesson,daily:true};
   if(t==="talk"&&!talk.length)startTalk();
   if(t==="prof")renderProf();
+  if(t==="fam")renderFam();
   if(t==="gram"&&!keepIt){gt=null;gErr=""}
   if(t==="report"&&!repWho){repWho=st.who;repLang=st.lang}
   refresh();
@@ -2045,6 +2052,158 @@ function refresh(){
   if(tab==="report")renderReport();
 }
 
+
+/* ---------- famiglia: progressi online tra i dispositivi (solo sul sito, non dentro Claude) ---------- */
+const SITE=!(window.claude&&window.claude.use);
+const FB="https://www.gstatic.com/firebasejs/13.5.1/";
+const FBCFG={apiKey:"AIzaSyAJhX7xLwzt-LFiDHIus3j_sNzDS8cqhps",authDomain:"lingua-dcb86.firebaseapp.com",projectId:"lingua-dcb86",storageBucket:"lingua-dcb86.firebasestorage.app",messagingSenderId:"163650689322",appId:"1:163650689322:web:82432a8eb8a294561c2653"};
+let famCodeV="",fam=lsGet("lingua-fam",null),fbx=null,famMsg="",famBusy=false,famPickL=null,famAsk=false,famDev=0;
+const famFmt=c=>c.slice(0,4)+"-"+c.slice(4);
+const enc=v=>({j:JSON.stringify(v),at:Date.now()});
+const dec=d=>{try{return JSON.parse(d.j)}catch(e){return {}}};
+async function fbStart(){
+  if(fbx)return fbx;
+  const [A,U,F]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")]);
+  const app=A.initializeApp(FBCFG),auth=U.getAuth(app);
+  let db;try{db=F.initializeFirestore(app,{localCache:F.persistentLocalCache({tabManager:F.persistentMultipleTabManager()})})}catch(e){db=F.getFirestore(app)}
+  await new Promise(r=>{const off=U.onAuthStateChanged(auth,()=>{off();r()})});
+  if(!auth.currentUser)await U.signInAnonymously(auth);
+  return fbx={F,db,uid:auth.currentUser.uid};
+}
+function fbCol(path){
+  const {F,db}=fbx,ref=id=>F.doc(db,path+"/"+id);
+  // senza rete Firestore tiene la modifica e la manda dopo: non si aspetta il server
+  const soon=p=>Promise.race([p,new Promise(r=>setTimeout(r,2500))]);
+  return {fb:true,
+    doc:id=>({
+      get:async()=>{const s=await F.getDoc(ref(id)),x=s.exists();return {exists:x,data:()=>x?dec(s.data()):undefined,metadata:s.metadata}},
+      set:v=>soon(F.setDoc(ref(id),enc(v))),
+      update:()=>{const w=words.find(x=>x.id===id);if(!w)return Promise.resolve();const {id:_,...r}=w;return soon(F.setDoc(ref(id),enc(r)))},
+      delete:()=>soon(F.deleteDoc(ref(id)))
+    }),
+    onSnapshot:(cb,err)=>F.onSnapshot(F.collection(db,path),s=>cb({fromCache:s.metadata.fromCache,docs:s.docs.map(d=>({id:d.id,pending:d.metadata.hasPendingWrites,data:()=>dec(d.data())}))}),err)
+  };
+}
+function fill(o,v){for(const k of Object.keys(o))delete o[k];Object.assign(o,v)}
+async function famSync(){
+  try{await fbStart()}catch(e){famMsg="Non riesco a collegarmi: i progressi restano su questo dispositivo e si mandano quando torna la rete.";refresh();return}
+  const base="fam/"+fam.code;
+  pcol=fbCol(base+"/d");col=fbCol(base+"/w");
+  for(const k in docs){docs[k].tries=0;fetchDoc(docs[k])}
+  pcol.onSnapshot(s=>{
+    const seen=new Set();
+    for(const x of s.docs){
+      seen.add(x.id);if(x.pending)continue;
+      const v=x.data(),d=docs[x.id];
+      if(d){if(Date.now()-(d.at||0)<5000)continue;fill(d.data,Object.assign(DEF[d.kind](),v));d.ok=true}
+      lsSet("lingua-doc-"+x.id,v);
+    }
+    if(!s.fromCache){famMsg="";for(const k in docs){const d=docs[k];if(!d.ok&&!seen.has(k)){d.ok=true;if(hasContent(d))save(d)}}}
+    if(lessonBusy||quizBusy||busy)return;refresh();
+  },e=>{famMsg=String(e&&e.code).includes("permission")?"Questo dispositivo non è più nella famiglia: scollegalo e rimetti il codice.":"Collegamento interrotto: riprovo da solo.";refresh()});
+  col.onSnapshot(s=>{words=s.docs.map(d=>({id:d.id,...d.data()})).filter(w=>w.t);lsSet("lingua-words",words);refresh()},()=>{});
+}
+const ABC="ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+const mkCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(8)),b=>ABC[b%31]).join("");
+async function putAll(code,items){ // items: [[percorso, valore]]
+  const {F,db}=fbx;
+  for(let i=0;i<items.length;i+=400){const b=F.writeBatch(db);for(const [p,v] of items.slice(i,i+400))b.set(F.doc(db,"fam/"+code+"/"+p),enc(v));await b.commit()}
+}
+const localDocs=()=>Object.keys(localStorage).filter(k=>k.startsWith("lingua-doc-")).map(k=>[k.slice(11),lsGet(k,null)]).filter(x=>x[1]);
+async function famCreate(){
+  await fbStart();const {F,db,uid}=fbx;
+  let code=null;
+  for(let i=0;i<5&&!code;i++){const c=mkCode();try{await F.setDoc(F.doc(db,"fam/"+c),{by:uid,at:Date.now()});code=c}catch(e){}}
+  if(!code)throw new Error("create");
+  await F.setDoc(F.doc(db,"fam/"+code+"/m/"+uid),{at:Date.now(),name:me().name||"Io"});
+  await putAll(code,[...localDocs().map(([k,v])=>["d/"+k,v]),...words.map(({id,...r})=>["w/"+id,r])]);
+  fam={code};lsSet("lingua-fam",fam);location.reload();
+}
+async function famJoin(raw){
+  const code=String(raw).toUpperCase().replace(/[^A-Z0-9]/g,"");
+  if(code.length!==8)throw new Error("Il codice ha 8 caratteri, per esempio ABCD-2345.");
+  await fbStart();const {F,db,uid}=fbx;
+  try{await F.setDoc(F.doc(db,"fam/"+code+"/m/"+uid),{at:Date.now(),name:""})}catch(e){throw new Error(navigator.onLine?"Codice non trovato: controllalo e riprova.":"Serve la connessione a internet per collegarsi.")}
+  const s=await F.getDoc(F.doc(db,"fam/"+code+"/d/learners"));
+  famPickL={code,list:s.exists()?(dec(s.data()).list||[]):[]};
+}
+async function famPick(target,name){
+  const {F,db}=fbx,{code,list}=famPickL,from=st.who,loc=LD().data.list.find(l=>l.id===from)||LD().data.list[0];
+  let id=target;
+  if(target==="new"){id=list.some(l=>l.id==="main")?newId("p"):"main";list.push({...loc,id,name:name||loc.name||"Io"})}
+  const pre=w=>w==="main"?"":"p-"+w+"-";
+  const mine=k=>from==="main"?!k.startsWith("p-")&&k!=="learners"&&k!=="stats"&&!k.startsWith("stats-"):k.startsWith(pre(from));
+  const items=[["d/learners",{list}]];
+  for(const [k,v] of localDocs()){
+    if(!mine(k))continue;
+    const nk=pre(id)+k.slice(pre(from).length),r=await F.getDoc(F.doc(db,"fam/"+code+"/d/"+nk));
+    if(!r.exists())items.push(["d/"+nk,v]);
+  }
+  const sv=lsGet("lingua-doc-"+sKey(from),null);
+  if(sv){
+    const r=await F.getDoc(F.doc(db,"fam/"+code+"/d/"+sKey(id))),o=r.exists()?dec(r.data()):{days:{},langs:[]};
+    for(const [d,n] of Object.entries(sv.days||{}))o.days[d]=Math.max(o.days[d]||0,n);
+    for(const l of sv.langs||[])if(!o.langs.some(x=>x.lang===l.lang))o.langs.push(l);
+    items.push(["d/"+sKey(id),o]);
+  }
+  for(const w of words)if(w.who===from){const {id:wid,...r}=w;items.push(["w/"+wid,{...r,who:id}])}
+  await putAll(code,items);
+  for(const k of Object.keys(localStorage))if(k.startsWith("lingua-doc-")||k==="lingua-words")localStorage.removeItem(k);
+  for(const [p,v] of items)if(p.startsWith("d/"))lsSet("lingua-doc-"+p.slice(2),v);
+  lsSet("lingua-words",items.filter(x=>x[0].startsWith("w/")).map(([p,v])=>({id:p.slice(2),...v})));
+  st.who=id;keep();fam={code};lsSet("lingua-fam",fam);location.reload();
+}
+async function famCount(){
+  try{const {F,db}=await fbStart(),s=await F.getDocs(F.collection(db,"fam/"+fam.code+"/m"));famDev=s.size;if(tab==="fam")renderFam()}catch(e){}
+}
+function renderFam(){
+  const o=$("#famOut");
+  const top=`<h2>${ic("user")} La famiglia</h2>`;
+  if(!SITE){o.innerHTML=top+`<p class="sub">Il collegamento tra i telefoni della famiglia si usa dall'app installata dal sito, non dentro Claude.</p>`;return}
+  const msg=famMsg?`<p class="note on" role="status">${esc(famMsg)}</p>`:"";
+  if(fam){
+    if(!famDev)famCount();
+    o.innerHTML=top+msg+`<div class="famc"><p class="lab">Codice della famiglia</p><div class="famcode">${esc(famFmt(fam.code))}</div>
+      <p class="sub" style="margin:0">Questo dispositivo è collegato${famDev?` (dispositivi nella famiglia: ${famDev})`:""}. Ogni persona ha i suoi progressi, separati: dal menu in alto scegli chi studia, e nei <b>Resoconti</b> vedi come va ognuno.</p>
+      <p class="sub" style="margin:0"><b>Per aggiungere un telefono</b>: apri Lingua su quel telefono → in alto il nome → <b>Famiglia</b> → <b>Ho un codice</b>, e scrivi questo codice.</p>
+      <div class="row"><button type="button" class="btn alt" id="famCopy">Copia il codice</button><button type="button" class="btn alt" id="famOff">Scollega questo dispositivo</button></div>
+      ${famAsk?`<p>Scollegare? I progressi restano su questo dispositivo ma non si aggiornano più con gli altri. <button type="button" class="btn alt sm" id="famOffY">Sì, scollega</button> <button type="button" class="btn alt sm" id="famOffN">No</button></p>`:""}</div>
+      <p class="sub">Chi ha il codice vede i progressi di tutta la famiglia: non darlo a estranei.</p>`;
+    return;
+  }
+  if(famPickL){
+    const L=famPickL.list;
+    o.innerHTML=top+msg+`<div class="famc"><p class="lab">Chi usa questo dispositivo?</p>
+      <div class="chips" id="famWho">${L.map(l=>`<button type="button" data-fw="${esc(l.id)}">${esc(l.name||"Io")}${l.age?`<small>${esc(l.age)} anni</small>`:""}</button>`).join("")}</div>
+      <form class="custom on" id="famNewF"><input id="famNewI" placeholder="Oppure una persona nuova: nome" aria-label="Nome della persona nuova" value="${esc(me().name&&me().name!=="Io"?me().name:"")}"><button>Aggiungi</button></form>
+      <p class="sub" style="margin:0">I progressi fatti finora su questo dispositivo passano a chi scegli.</p></div>`;
+    return;
+  }
+  o.innerHTML=top+msg+`<p class="sub">Collega i telefoni di casa: tu vedi come va tuo figlio e intanto studi con il tuo profilo. Ognuno ha i suoi progressi, separati. Funziona anche senza rete: i progressi si mandano appena torna.</p>
+    <div class="famc"><p class="lab">Sei il genitore (o il primo della famiglia)?</p><p class="sub" style="margin:0">Le persone e i progressi di questo dispositivo vanno online e ricevi un codice da scrivere sugli altri telefoni.</p><button type="button" class="btn" id="famNew">Crea la famiglia</button></div>
+    <div class="famc"><p class="lab">Hai già un codice?</p><form class="custom on" id="famJoinF"><input id="famCodeI" placeholder="ABCD-2345" aria-label="Codice della famiglia" value="${esc(famCodeV)}" autocapitalize="characters" autocomplete="off" maxlength="9"><button>Collega</button></form></div>
+    <p class="sub">Online vanno solo nomi, età, aiuti scelti e progressi. Niente email né password.</p>`;
+}
+async function famDo(f){
+  if(famBusy)return;famBusy=true;famMsg="Un momento…";renderFam();
+  try{await f();famMsg=""}catch(e){famMsg=e&&e.message&&!/^[a-z]+$/.test(e.message)?e.message:(navigator.onLine?"Non ci sono riuscito: riprova tra poco.":"Serve la connessione a internet.")}
+  famBusy=false;renderFam();
+}
+$("#fam").addEventListener("click",e=>{
+  const t=e.target.closest("button");if(!t)return;
+  if(t.id==="famNew")famDo(famCreate);
+  else if(t.id==="famCopy"){navigator.clipboard&&navigator.clipboard.writeText(famFmt(fam.code)).then(()=>toast("Codice copiato"),()=>{})}
+  else if(t.id==="famOff"){famAsk=true;renderFam()}
+  else if(t.id==="famOffN"){famAsk=false;renderFam()}
+  else if(t.id==="famOffY"){localStorage.removeItem("lingua-fam");location.reload()}
+  else if(t.dataset.fw)famDo(()=>famPick(t.dataset.fw));
+});
+$("#fam").addEventListener("submit",e=>{
+  e.preventDefault();
+  if(e.target.id==="famJoinF"){famCodeV=$("#famCodeI").value;famDo(()=>famJoin(famCodeV))}
+  if(e.target.id==="famNewF"){const n=$("#famNewI").value.trim();if(n)famDo(()=>famPick("new",n))}
+});
+
 /* ---------- avvio ---------- */
 {const p=P();if(p.level)st.level=p.level}
 showTab("today");
@@ -2062,7 +2221,7 @@ if(C&&C.use){
     for(const k in docs)fetchDoc(docs[k]);
     col.onSnapshot(snap=>{words=snap.docs.map(d=>({id:d.id,...d.data()})).filter(w=>w.t);refresh()},()=>{});
   }).catch(()=>{});
-}else{aiReady=true;tts=webTTS();bindDict(webDict());note(NOAI);refresh()}
+}else{aiReady=true;tts=webTTS();bindDict(webDict());note(fam?NOAI.replace("I progressi restano su questo dispositivo.","I progressi si salvano anche online per la famiglia."):NOAI);refresh();if(fam)famSync()}
 }
 </script>
 <!-- sito -->
